@@ -92,5 +92,8 @@ Run the application and tests from the project root:
 ./mvnw spring-boot:run
 ./mvnw test
 ```
+### Frontend
+
+- `use npm-install before running frontend.
 
 On Windows, use `mvnw.cmd` instead of `./mvnw`.
