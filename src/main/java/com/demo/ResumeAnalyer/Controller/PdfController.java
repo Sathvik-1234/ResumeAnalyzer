@@ -1,7 +1,7 @@
 package com.demo.ResumeAnalyer.Controller;
 
 
-import com.demo.ResumeAnalyer.ServiceInterface.PdfService;
+import com.demo.ResumeAnalyer.service.PdfService;
 import com.demo.ResumeAnalyer.dto.PdfResponse;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;

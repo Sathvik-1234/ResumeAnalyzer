@@ -1,37 +1,40 @@
+
 package com.demo.ResumeAnalyer.dto;
 
+import java.util.List;
+
 public class PdfResponse {
+
     private String fileName;
     private int totalPages;
     private String extractedText;
+    private List<TextChunk> chunks;
 
-    public PdfResponse(String fileName, int totalPages, String extractedText) {
+    public PdfResponse(
+            String fileName,
+            int totalPages,
+            String extractedText,
+            List<TextChunk> chunks) {
+
         this.fileName = fileName;
         this.totalPages = totalPages;
         this.extractedText = extractedText;
+        this.chunks = chunks;
     }
 
     public String getFileName() {
         return fileName;
     }
 
-    public void setFileName(String fileName) {
-        this.fileName = fileName;
-    }
-
     public int getTotalPages() {
         return totalPages;
-    }
-
-    public void setTotalPages(int totalPages) {
-        this.totalPages = totalPages;
     }
 
     public String getExtractedText() {
         return extractedText;
     }
 
-    public void setExtractedText(String extractedText) {
-        this.extractedText = extractedText;
+    public List<TextChunk> getChunks() {
+        return chunks;
     }
 }

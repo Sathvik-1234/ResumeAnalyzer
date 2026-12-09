@@ -1,9 +1,7 @@
-package com.demo.ResumeAnalyer.ServiceInterface;
+package com.demo.ResumeAnalyer.service;
 
 import com.demo.ResumeAnalyer.dto.PdfResponse;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.io.IOException;
 
 public interface PdfService {
 

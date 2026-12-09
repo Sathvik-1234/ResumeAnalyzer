@@ -1,6 +1,5 @@
 package com.demo.ResumeAnalyer.service;
 
-import com.demo.ResumeAnalyer.ServiceInterface.TextCleaningService;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
