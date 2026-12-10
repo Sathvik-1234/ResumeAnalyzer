@@ -279,6 +279,9 @@ Open the local Vite URL printed in the terminal (by default `http://localhost:51
 # macOS / Linux
 ./mvnw test
 ```
+### Frontend
+
+- `use npm-install before running frontend.
 
 **Frontend production build & lint** (from `Frontend/`):
 ```bash
