@@ -1,219 +1,82 @@
 # ResumeAnalyer
 
-A full-stack PDF resume text extraction and preprocessing application built with a **Spring Boot** REST backend (`backend/`) and a **React + Vite** frontend (`Frontend/`).
-
-It accepts PDF resume uploads, extracts text page by page with Apache PDFBox, cleans and normalizes formatting noise, groups content under recognized resume headings, and splits sections into overlapping text chunks. A two-stage Gemini workflow can extract a structured candidate profile from those chunks and compare it with a supplied job description.
-
-> **AI assessment:** The assessment endpoint requires a Gemini API key configured through `GEMINI_API_KEY`. Its recommendation is decision-support output and should be reviewed by a person, not used as an automatic hiring decision.
-
----
-
-## Table of Contents
-
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Project Structure](#project-structure)
-- [How It Works](#how-it-works)
-  - [Backend Processing Pipeline](#backend-processing-pipeline)
-  - [Frontend Behavior](#frontend-behavior)
-- [API Reference](#api-reference)
-- [Configuration](#configuration)
-- [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Run the Backend](#run-the-backend)
-  - [Run the Frontend](#run-the-frontend)
-  - [Tests, Build, and Linting](#tests-build-and-linting)
-- [Current Limitations & Developer Notes](#current-limitations--developer-notes)
-
----
+A full-stack resume assessment application with a Spring Boot API (`backend/`) and a React + Vite frontend (`Frontend/`). Upload a PDF resume and add a job description to receive an AI-generated candidate profile, skill comparison, and interview recommendation. Assessment output is decision support for human review, not an automatic hiring decision.
 
 ## Features
 
-- **Web Upload UI (`Frontend/`)**: Select a `.pdf` file in the browser, submit it to the backend API, and inspect the uploaded filename, total page count, and cleaned extracted text.
-- **Page-by-Page PDF Extraction**: Reads uploaded PDFs using Apache PDFBox (`PDFTextStripper`) one page at a time.
-- **Text Cleaning & Normalization**: Applies Unicode `NFKC` normalization, standardizes line endings, strips control characters, normalizes whitespace and punctuation spacing, and collapses excessive blank lines.
-- **Resume Section Detection**: Scans cleaned page lines to group text under common resume headings (`Education`, `Projects`, `Skills`, `Experience`, `Certifications`, `Achievements`, `Publications`, `Declaration`, `Summary`, `Professional Experience`, or `General`).
-- **Overlapping Text Chunking**: Recursively splits long sections along paragraph, line, sentence, and word boundaries into chunks of up to 1,000 characters with up to 150 characters of trailing context carried into the next chunk.
-- **Two-Stage AI Assessment**: Uses Gemini to extract a typed resume profile from section-aware chunks, then evaluates that profile against the job description and returns a match score, supported skill matches, un-evidenced skills, and an interview recommendation.
-- **Health Monitoring**: Exposes Spring Boot Actuator endpoints (`/actuator/health`).
-
----
+- Upload a PDF resume and compare it with a job description.
+- Extract and normalize PDF text page by page, detect common resume sections, and split long content into overlapping chunks.
+- Use a two-stage Gemini workflow to build a structured profile and return job alignment, matched and missing skills, strengths, concerns, and an interview recommendation.
+- Review a responsive, glassmorphic report with clear empty, loading, and error states.
+- Check service health at `/actuator/health`.
 
 ## Tech Stack
 
-### Backend (`backend/`)
-- **Java**: 21
-- **Framework**: Spring Boot 4.2.0 (`spring-boot-starter-webmvc`, `spring-boot-starter-validation`, `spring-boot-starter-actuator`, `spring-boot-devtools`)
-- **PDF Processing**: Apache PDFBox 3.0.6
-- **Utilities**: Lombok
-- **Build Tool**: Maven (with Maven Wrapper `mvnw` / `mvnw.cmd`)
-
-### Frontend (`Frontend/`)
-- **UI Library**: React 19 (`^19.3.1`), React DOM (`^19.3.1`)
-- **Build Tool**: Vite (`^8.4.0`) with `@vitejs/plugin-react`
-- **HTTP Client**: Axios (`^1.22.0`)
-- **Linting**: ESLint (`^10.15.0`) with `eslint-plugin-react-hooks` and `eslint-plugin-react-refresh`
-
----
+| Area | Technologies |
+| --- | --- |
+| Backend | Java 21, Spring Boot, Apache PDFBox, Lombok, Maven |
+| Frontend | React 19, React DOM, Vite, Axios |
+| Frontend quality | ESLint, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh` |
 
 ## Project Structure
 
 ```text
 ResumeAnalyer/
-├── Readme.Md                                      # Project documentation
-├── HELP.md                                        # Spring Initializr reference links
-├── .gitignore
-├── backend/                                       # Spring Boot REST API
-│   ├── pom.xml                                    # Maven configuration and dependencies
-│   ├── mvnw / mvnw.cmd                            # Maven Wrapper scripts
+├── README.md
+├── backend/                         # Spring Boot REST API
+│   ├── pom.xml
+│   ├── mvnw / mvnw.cmd
 │   └── src/
-│       ├── main/
-│       │   ├── java/com/demo/ResumeAnalyer/
-│       │   │   ├── ResumeAnalyerApplication.java  # Spring Boot entry point
-│       │   │   ├── Controller/
-│       │   │   │   └── PdfController.java         # POST /api/pdf/extract endpoint
-│       │   │   ├── dto/
-│       │   │   │   ├── PdfResponse.java           # API response payload
-│       │   │   │   ├── PageText.java              # Cleaned text per page
-│       │   │   │   ├── DocumentSection.java       # Page-level detected section
-│       │   │   │   └── TextChunk.java             # Sequential output chunk
-│       │   │   └── service/
-│       │   │       ├── PdfService.java            # Extraction service interface
-│       │   │       ├── PdfServiceImpl.java        # Orchestrates extraction pipeline
-│       │   │       ├── TextCleaningService.java   # Cleaning service interface
-│       │   │       ├── TextCleaningServiceImpl.java
-│       │   │       ├── DocumentStructureService.java
-│       │   │       └── TextChunkingService.java
-│       │   └── resources/
-│       │       └── application.properties         # Server port (8096) & multipart limits
-│       └── test/
-│           └── java/com/demo/ResumeAnalyer/
-│               └── ResumeAnalyerApplicationTests.java
-└── Frontend/                                      # React + Vite web client
-    ├── package.json                               # Dependencies and npm scripts
-    ├── vite.config.js                             # Vite configuration
-    ├── eslint.config.js                           # ESLint flat configuration
-    ├── index.html                                 # Root HTML template
+│       ├── main/java/com/demo/ResumeAnalyer/
+│       │   ├── Controller/          # PDF API endpoints
+│       │   ├── dto/                 # Assessment and extraction response models
+│       │   └── service/             # PDF, text, chunking, and Gemini services
+│       └── main/resources/application.properties
+└── Frontend/                        # React + Vite web client
+    ├── package.json
+    ├── index.html                   # App page metadata and title
     └── src/
-        ├── main.jsx                               # React DOM mount
-        ├── App.jsx                                # Active PdfUpload UI component
-        ├── App.css / index.css                    # Starter styling
+        ├── main.jsx                 # React DOM mount
+        ├── App.jsx                  # Upload, assessment, and report flow
+        ├── App.css                  # Glass surfaces, layout, and responsive states
+        ├── index.css                # Global reset, palette, and ambient background
         └── components/
-            └── PdfUpload.jsx                      # Commented-out legacy component copy
+            └── GlassCard.jsx        # Reusable semantic glass panel
 ```
 
----
+## Frontend Design System
+
+The interface uses a deep evergreen canvas with layered radial light, translucent green-tinted panels, blurred backdrops, fine highlights, and restrained shadows. Text and controls use high-contrast pale greens and warm whites. `Frontend/src/index.css` defines the global palette tokens (`--color-text`, `--color-text-soft`, `--color-accent`, and `--color-glass-border`); `Frontend/src/App.css` contains the component and responsive styles.
+
+`GlassCard` provides a reusable glass panel while allowing a semantic element such as `form` to be selected. The frontend uses CSS and inline SVG decoration only; no new dependencies were added. It honors reduced-motion preferences and provides visible keyboard focus.
 
 ## How It Works
 
-### Backend Processing Pipeline
+### Backend processing
 
-1. **Request Handling (`PdfController`)**
-   - `POST /api/pdf/extract` accepts a `multipart/form-data` request with parameter `file` (`MultipartFile`).
-   - Allows cross-origin requests from any origin via `@CrossOrigin("*")`.
-   - Delegates processing to `PdfService.extractText(file)`.
+1. `POST /api/pdf/extract` accepts a multipart PDF and extracts page text with PDFBox.
+2. Text cleaning normalizes Unicode, line endings, whitespace, and punctuation.
+3. Resume content is grouped under recognized headings and split into chunks of up to 1,000 characters with up to 150 characters of overlap.
+4. `POST /api/pdf/assess` structures the resume with Gemini, then compares the profile with the supplied job description.
+5. The response includes `fileName`, `resumeAnalysis`, and `jobMatchOpinion`.
 
-2. **PDF Loading & Page Extraction (`PdfServiceImpl`)**
-   - Rejects a `null` or empty file by throwing `IOException("No PDF file was uploaded")`.
-   - Opens the PDF bytes using `Loader.loadPDF(file.getBytes())` in a try-with-resources block so the `PDDocument` is closed automatically.
-   - Iterates from page `1` to `document.getNumberOfPages()` using `PDFTextStripper`, extracting each page individually, cleaning it via `TextCleaningService`, recording a `PageText(pageNumber, content)` object, and appending it to the full extracted text.
+### Frontend flow
 
-3. **Text Cleaning (`TextCleaningServiceImpl`)**
-   - Returns `""` if the input text is `null` or blank.
-   - Normalizes Unicode characters using `Normalizer.Form.NFKC`.
-   - Standardizes line endings (`\r\n` and `\r` -> `\n`).
-   - Removes control characters other than `\n` and `\t` (`[\p{Cc}&&[^\n\t]]`).
-   - Trims trailing spaces/tabs per line and collapses repeated horizontal spaces/tabs (`[\t ]{2,}` -> `" "`).
-   - Removes whitespace before punctuation (`,`, `.`, `;`, `:`), collapses repeated colons (`:{2,}` -> `":"`), limits consecutive blank lines to at most two newlines (`\n{3,}` -> `\n\n`), and trims leading/trailing whitespace.
-
-4. **Section Detection (`DocumentStructureService`)**
-   - Processes each `PageText` line by line, skipping blank lines, and initializes `currentSection` to `"General"`.
-   - Normalizes each line by converting it to lowercase and stripping `:` characters, then checks whether it matches one of the 10 recognized headings:
-     - `education`
-     - `projects`
-     - `skills`
-     - `experience`
-     - `certifications`
-     - `achievements`
-     - `publications`
-     - `declaration`
-     - `summary`
-     - `professional experience`
-   - When a recognized heading is encountered, any previously buffered content is saved as a `DocumentSection(pageNumber, currentSection, content)` and `currentSection` switches to the trimmed heading text. Remaining content is flushed at the end of each page.
-   - Unrecognized headings or multi-word variants remain part of the active section's content.
-
-5. **Chunk Creation (`TextChunkingService`)**
-   - Iterates over each `DocumentSection` and recursively splits text larger than `CHUNK_SIZE` (`1000` characters) using separators in priority order:
-     1. `"\n\n"` (paragraphs)
-     2. `"\n"` (lines)
-     3. `". "` (sentences)
-     4. `" "` (words)
-     5. Fixed 1,000-character slices (fallback)
-   - Assembles split pieces into chunks up to `1000` characters, assigning a sequential `chunkId` (starting at `1`), `pageNumber`, `section`, and `content`.
-   - When a chunk fills, carries up to `CHUNK_OVERLAP` (`150`) trailing characters (`Math.min(150, 1000 - piece.length())`) into the start of the next chunk to preserve context across boundaries.
-
-6. **Response DTOs (`com.demo.ResumeAnalyer.dto`)**
-   - `PdfResponse`: `fileName`, `totalPages`, `extractedText`, `chunks`
-   - `PageText`: `pageNumber`, `content`
-   - `DocumentSection`: `pageNumber`, `sectionName`, `content`
-   - `TextChunk`: `chunkId`, `pageNumber`, `section`, `content`
-
-7. **Two-stage Gemini assessment (`POST /api/pdf/assess`)**
-   - Reuses the extracted chunks instead of sending the raw PDF or unstructured full text to the model.
-   - Stage one returns a `ResumeAnalysis` DTO with summary, work history, education, skills, certifications, and projects.
-   - Stage two receives that profile and the job description and returns a `JobMatchOpinion` DTO with a score, matched skills, skills not evidenced, strengths, concerns, and an interview recommendation.
-   - The JSON response maps to `ResumeAssessmentResponse`, a Java DTO class containing both outputs.
-
-### Frontend Behavior
-
-- `Frontend/src/main.jsx` mounts `App` from `Frontend/src/App.jsx`.
-- The app accepts a resume PDF and job description, then displays the structured candidate profile, match score, skill matches and gaps, strengths, concerns, and interview recommendation.
-
----
+The app posts the selected PDF and trimmed job description as multipart form data to `http://localhost:8096/api/pdf/assess`. The report presents the match score and recommendation, match evidence, and extracted candidate profile. The API URL is currently a constant in `Frontend/src/App.jsx`; change it there if the backend host or port changes.
 
 ## API Reference
 
 ### `POST /api/pdf/extract`
 
-Extracts, cleans, segments, and chunks text from an uploaded PDF file.
-
-- **Content-Type**: `multipart/form-data`
-- **Form Field**: `file` (required, non-empty PDF file, max 20 MB)
-
-**Example Request:**
+Accepts `multipart/form-data` with a required `file` field (PDF, up to 20 MB). Returns the original filename, page count, extracted text, and chunks.
 
 ```bash
-curl -X POST http://localhost:8096/api/pdf/extract \
-  -F "file=@resume.pdf"
-```
-
-**Example Response (`200 OK`):**
-
-```json
-{
-  "fileName": "resume.pdf",
-  "totalPages": 2,
-  "extractedText": "Cleaned text from all pages...",
-  "chunks": [
-    {
-      "chunkId": 1,
-      "pageNumber": 1,
-      "section": "Experience",
-      "content": "Text belonging to this section..."
-    }
-  ]
-}
+curl -X POST http://localhost:8096/api/pdf/extract -F "file=@resume.pdf"
 ```
 
 ### `POST /api/pdf/assess`
 
-Extracts and chunks a PDF resume, then calls Gemini twice: first to structure resume facts, and next to compare that profile with the job description.
-
-- **Content-Type**: `multipart/form-data`
-- **Form Fields**: `file` (required PDF, max 20 MB), `jobDescription` (required text)
-- **Configuration**: Set `GEMINI_API_KEY` in the backend process environment. Optionally set `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
-
-**Example Request:**
+Accepts `multipart/form-data` with a required `file` field and a required `jobDescription` field. Requires `GEMINI_API_KEY`; `GEMINI_MODEL` is optional.
 
 ```bash
 curl -X POST http://localhost:8096/api/pdf/assess \
@@ -221,73 +84,58 @@ curl -X POST http://localhost:8096/api/pdf/assess \
   -F "jobDescription=Java engineer with Spring experience"
 ```
 
-**Response shape:** `fileName`, `resumeAnalysis` (`ResumeAnalysis`), and `jobMatchOpinion` (`JobMatchOpinion`). The DTOs are serialized as JSON; no generated `.class` file is sent to the browser.
+The response contains a `resumeAnalysis` profile and `jobMatchOpinion` with a score, evidence, and interview recommendation.
 
 ### `GET /actuator/health`
-
-Spring Boot Actuator health check endpoint:
 
 ```bash
 curl http://localhost:8096/actuator/health
 ```
 
----
-
 ## Configuration
 
-### Backend (`backend/src/main/resources/application.properties`)
+The backend listens on port `8096` by default and limits uploaded files and requests to 20 MB. Configure the Gemini key through the backend process environment; do not commit secrets.
 
-```properties
-spring.application.name=ResumeAnalyer
-server.port=8096
-
-#PdfBox Configuration
-spring.servlet.multipart.enabled=true
-spring.servlet.multipart.max-file-size=20MB
-spring.servlet.multipart.max-request-size=20MB
-
-gemini.api-key=${GEMINI_API_KEY:}
-gemini.model=${GEMINI_MODEL:gemini-3.5-flash-lite}
-```
-
-### Frontend
-
-- `Frontend/src/App.jsx` targets `http://localhost:8096/api/pdf/assess` directly. If you change `server.port` in `application.properties`, update the Axios URL in `Frontend/src/App.jsx` to match.
-
----
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `GEMINI_API_KEY` | For assessment | — | Gemini API credential |
+| `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Gemini model used by the assessment service |
 
 ## Getting Started
 
 ### Prerequisites
 
-- **Java 21** (JDK 21)
-- **Node.js & npm** (for the React + Vite frontend)
+- JDK 21
+- Node.js and npm
+- A Gemini API key to use resume assessment
 
-### Run the Backend
+### Run the backend
 
-From the `backend/` directory, configure the Gemini key before starting the API:
+From the repository root, open a terminal:
 
-**Windows (PowerShell / CMD):**
+**Windows PowerShell**
+
 ```powershell
 cd backend
 $env:GEMINI_API_KEY="your-gemini-api-key"
-# Optional; the default is gemini-3.5-flash-lite.
+# Optional:
 $env:GEMINI_MODEL="gemini-3.5-flash-lite"
 .\mvnw.cmd spring-boot:run
 ```
 
-**macOS / Linux:**
+**macOS / Linux**
+
 ```bash
 cd backend
 export GEMINI_API_KEY="your-gemini-api-key"
 ./mvnw spring-boot:run
 ```
 
-The API will start on `http://localhost:8096`.
+The API starts at `http://localhost:8096`.
 
-### Run the Frontend
+### Run the frontend
 
-In a separate terminal, from the `Frontend/` directory:
+In another terminal:
 
 ```bash
 cd Frontend
@@ -295,37 +143,52 @@ npm install
 npm run dev
 ```
 
-Open the local Vite URL printed in the terminal (by default `http://localhost:5173`), select a PDF resume, paste the job description, and click **Assess candidate**. Make sure the backend is running on port `8096` and `GEMINI_API_KEY` is configured.
+Open the Vite URL printed in the terminal (usually `http://localhost:5173`). Select a PDF, paste the job description, and choose **Assess candidate**.
 
-### Tests, Build, and Linting
+### Build, lint, and test
 
-**Backend tests** (from `backend/`):
-```powershell
-# Windows
-.\mvnw.cmd test
+From `Frontend/`:
 
-# macOS / Linux
-./mvnw test
-```
-### Frontend
-
-- `use npm-install before running frontend.
-
-**Frontend production build & lint** (from `Frontend/`):
 ```bash
 npm run build
 npm run lint
 npm run preview
 ```
 
----
+From `backend/`, run backend tests with `.\mvnw.cmd test` on Windows or `./mvnw test` on macOS/Linux.
 
-## Current Limitations & Developer Notes
+## Recent Frontend Improvements
 
-- **Chunks are not displayed in the UI**: The backend returns `chunks` in `PdfResponse`, while `Frontend/src/App.jsx` currently displays only `fileName`, `totalPages`, and `extractedText`.
-- **No custom API error payload**: `PdfController` propagates exceptions directly (`throws Exception`), so empty files or malformed PDFs return Spring Boot's default error response rather than a custom JSON error structure.
-- **No AI, scoring, or database integration yet**: `HELP.md` lists Spring Initializr reference links (Spring Data JPA, Security, Google GenAI, Flyway, PGvector, Testcontainers), but none of those dependencies are configured in `backend/pom.xml`.
-- **Legacy / template artifacts**:
-  - `Frontend/src/components/PdfUpload.jsx` holds a commented-out earlier version of `PdfUpload` pointing to port `8080` and is unused.
-  - `Frontend/package.json` (`"name": "untitled3"`) and `Frontend/index.html` (`<title>untitled3</title>`) still retain default Vite starter names.
-  - The root `.gitignore` includes lowercase `frontend/...` ignore rules, while the directory name is capitalized (`Frontend/`, which also contains `Frontend/.gitignore`).
+### Glassmorphism and visual design
+
+- Replaced the light, opaque starter styling with a deep evergreen gradient canvas and soft radial ambient glows.
+- Added translucent, blurred glass panels with hairline borders, inner highlights, layered shadows, and consistent rounded surfaces.
+- Established reusable global color tokens and a cohesive palette with high-contrast text, muted supporting copy, and green accent states.
+- Added subtle lift and border-brightening interactions, clear focus indicators, a match-score ring, and reduced-motion support.
+- Updated the document title, description, and browser theme color to match the redesigned interface.
+
+### Components and structure
+
+- Added `src/components/GlassCard.jsx`, a small reusable panel component that supports semantic elements, including the assessment form.
+- Reworked `src/App.jsx` into clear upload, loading, empty, result, and profile areas; retained the existing Axios assessment endpoint and response fields.
+- Added reusable list rendering for match evidence and profile details, including experience and education.
+- Kept the existing commented `src/components/PdfUpload.jsx` legacy copy untouched; it remains unused.
+
+### UX, state, and accessibility
+
+- Added a custom, keyboard-accessible PDF picker with drag-and-drop support, selected filename, and a clear 20 MB size hint.
+- Added client-side checks for a selected `.pdf`, the 20 MB limit, and a non-empty job description.
+- Added a user-facing error for incomplete assessment responses and surfaced backend error messages when available.
+- Validation and request errors are cleared when the user changes the file or job description.
+- Added a disabled submitting state with a spinner, a live loading state with skeleton placeholders, and an informative pre-assessment empty state.
+- Added explicit empty messages for missing assessment evidence, extracted profile details, experience, and education.
+- Added accessible labels and descriptions, alert and live-region semantics, match-score text, and strong keyboard focus styling.
+- Improved responsive layouts for narrow screens and prevented long result titles or filenames from disrupting card layouts.
+- Kept the human-review disclaimer visible, used the existing ResumeAnalyer project identity, and preserved the assessment behavior without adding dependencies.
+
+## Limitations and Notes
+
+- The frontend currently uses the fixed API URL `http://localhost:8096/api/pdf/assess`; update `API_URL` in `Frontend/src/App.jsx` when deploying to another host.
+- Assessment requires a valid Gemini API key and a running backend. Backend error details depend on the response returned by the API.
+- Assessment output is generated guidance and may be incomplete or incorrect; a person must review the resume and evidence.
+- The application does not currently persist uploaded resumes or assessment reports.
