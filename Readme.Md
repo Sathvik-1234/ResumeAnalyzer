@@ -2,9 +2,9 @@
 
 A full-stack PDF resume text extraction and preprocessing application built with a **Spring Boot** REST backend (`backend/`) and a **React + Vite** frontend (`Frontend/`).
 
-It accepts PDF resume uploads, extracts text page by page with Apache PDFBox, cleans and normalizes formatting noise, groups content under recognized resume headings, and splits sections into overlapping text chunks ready for downstream processing.
+It accepts PDF resume uploads, extracts text page by page with Apache PDFBox, cleans and normalizes formatting noise, groups content under recognized resume headings, and splits sections into overlapping text chunks. A two-stage Gemini workflow can extract a structured candidate profile from those chunks and compare it with a supplied job description.
 
-> **Current scope:** The project currently handles PDF upload, text extraction, cleaning, section segmentation, and chunking. It does not yet score resumes, match resumes against job descriptions, persist data to a database, or invoke an AI/LLM service.
+> **AI assessment:** The assessment endpoint requires a Gemini API key configured through `GEMINI_API_KEY`. Its recommendation is decision-support output and should be reviewed by a person, not used as an automatic hiring decision.
 
 ---
 
@@ -34,6 +34,7 @@ It accepts PDF resume uploads, extracts text page by page with Apache PDFBox, cl
 - **Text Cleaning & Normalization**: Applies Unicode `NFKC` normalization, standardizes line endings, strips control characters, normalizes whitespace and punctuation spacing, and collapses excessive blank lines.
 - **Resume Section Detection**: Scans cleaned page lines to group text under common resume headings (`Education`, `Projects`, `Skills`, `Experience`, `Certifications`, `Achievements`, `Publications`, `Declaration`, `Summary`, `Professional Experience`, or `General`).
 - **Overlapping Text Chunking**: Recursively splits long sections along paragraph, line, sentence, and word boundaries into chunks of up to 1,000 characters with up to 150 characters of trailing context carried into the next chunk.
+- **Two-Stage AI Assessment**: Uses Gemini to extract a typed resume profile from section-aware chunks, then evaluates that profile against the job description and returns a match score, supported skill matches, un-evidenced skills, and an interview recommendation.
 - **Health Monitoring**: Exposes Spring Boot Actuator endpoints (`/actuator/health`).
 
 ---
@@ -157,14 +158,16 @@ ResumeAnalyer/
    - `DocumentSection`: `pageNumber`, `sectionName`, `content`
    - `TextChunk`: `chunkId`, `pageNumber`, `section`, `content`
 
+7. **Two-stage Gemini assessment (`POST /api/pdf/assess`)**
+   - Reuses the extracted chunks instead of sending the raw PDF or unstructured full text to the model.
+   - Stage one returns a `ResumeAnalysis` DTO with summary, work history, education, skills, certifications, and projects.
+   - Stage two receives that profile and the job description and returns a `JobMatchOpinion` DTO with a score, matched skills, skills not evidenced, strengths, concerns, and an interview recommendation.
+   - The JSON response maps to `ResumeAssessmentResponse`, a Java DTO class containing both outputs.
+
 ### Frontend Behavior
 
 - `Frontend/src/main.jsx` mounts `App` from `Frontend/src/App.jsx`.
-- `Frontend/src/App.jsx` implements the `PdfUpload` component:
-  - Renders a file input restricted to `.pdf,application/pdf` and an **Extract Text** button.
-  - Sends a `FormData` payload (`file`) via `axios.post("http://localhost:8096/api/pdf/extract", formData)`.
-  - Displays `result.fileName`, `result.totalPages`, and `result.extractedText` inside a read-only `<textarea>`.
-  - Shows browser `alert(...)` dialogs if no file is selected or if the request fails.
+- The app accepts a resume PDF and job description, then displays the structured candidate profile, match score, skill matches and gaps, strengths, concerns, and interview recommendation.
 
 ---
 
@@ -202,6 +205,24 @@ curl -X POST http://localhost:8096/api/pdf/extract \
 }
 ```
 
+### `POST /api/pdf/assess`
+
+Extracts and chunks a PDF resume, then calls Gemini twice: first to structure resume facts, and next to compare that profile with the job description.
+
+- **Content-Type**: `multipart/form-data`
+- **Form Fields**: `file` (required PDF, max 20 MB), `jobDescription` (required text)
+- **Configuration**: Set `GEMINI_API_KEY` in the backend process environment. Optionally set `GEMINI_MODEL` (defaults to `gemini-3.5-flash-lite`).
+
+**Example Request:**
+
+```bash
+curl -X POST http://localhost:8096/api/pdf/assess \
+  -F "file=@resume.pdf" \
+  -F "jobDescription=Java engineer with Spring experience"
+```
+
+**Response shape:** `fileName`, `resumeAnalysis` (`ResumeAnalysis`), and `jobMatchOpinion` (`JobMatchOpinion`). The DTOs are serialized as JSON; no generated `.class` file is sent to the browser.
+
 ### `GET /actuator/health`
 
 Spring Boot Actuator health check endpoint:
@@ -224,11 +245,14 @@ server.port=8096
 spring.servlet.multipart.enabled=true
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
+
+gemini.api-key=${GEMINI_API_KEY:}
+gemini.model=${GEMINI_MODEL:gemini-3.5-flash-lite}
 ```
 
 ### Frontend
 
-- `Frontend/src/App.jsx` targets `http://localhost:8096/api/pdf/extract` directly. If you change `server.port` in `application.properties`, update the Axios URL in `Frontend/src/App.jsx` to match.
+- `Frontend/src/App.jsx` targets `http://localhost:8096/api/pdf/assess` directly. If you change `server.port` in `application.properties`, update the Axios URL in `Frontend/src/App.jsx` to match.
 
 ---
 
@@ -241,17 +265,21 @@ spring.servlet.multipart.max-request-size=20MB
 
 ### Run the Backend
 
-From the `backend/` directory:
+From the `backend/` directory, configure the Gemini key before starting the API:
 
 **Windows (PowerShell / CMD):**
 ```powershell
 cd backend
+$env:GEMINI_API_KEY="your-gemini-api-key"
+# Optional; the default is gemini-3.5-flash-lite.
+$env:GEMINI_MODEL="gemini-3.5-flash-lite"
 .\mvnw.cmd spring-boot:run
 ```
 
 **macOS / Linux:**
 ```bash
 cd backend
+export GEMINI_API_KEY="your-gemini-api-key"
 ./mvnw spring-boot:run
 ```
 
@@ -267,7 +295,7 @@ npm install
 npm run dev
 ```
 
-Open the local Vite URL printed in the terminal (by default `http://localhost:5173`), select a PDF resume, and click **Extract Text**. Make sure the backend is running on port `8096` first.
+Open the local Vite URL printed in the terminal (by default `http://localhost:5173`), select a PDF resume, paste the job description, and click **Assess candidate**. Make sure the backend is running on port `8096` and `GEMINI_API_KEY` is configured.
 
 ### Tests, Build, and Linting
 

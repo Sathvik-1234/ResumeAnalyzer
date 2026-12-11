@@ -5,5 +5,5 @@ import org.springframework.web.multipart.MultipartFile;
 
 public interface PdfService {
 
-    PdfResponse extractText(MultipartFile file) throws Exception;
+    PdfResponse extractText(MultipartFile file);
 }

@@ -1,24 +1,27 @@
-
 package com.demo.ResumeAnalyer.service;
 
-import com.demo.ResumeAnalyer.dto.PdfResponse;
-import com.demo.ResumeAnalyer.dto.PageText;
 import com.demo.ResumeAnalyer.dto.DocumentSection;
+import com.demo.ResumeAnalyer.dto.PageText;
+import com.demo.ResumeAnalyer.dto.PdfResponse;
 import com.demo.ResumeAnalyer.dto.TextChunk;
-
+import com.demo.ResumeAnalyer.exception.InvalidPdfException;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
-
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class PdfServiceImpl implements PdfService {
+
+    private static final int HEADER_INSPECTION_BYTES = 1024;
+    private static final String PDF_MAGIC_HEADER = "%PDF-";
 
     private final TextCleaningService cleaningService;
     private final DocumentStructureService structureService;
@@ -35,56 +38,88 @@ public class PdfServiceImpl implements PdfService {
     }
 
     @Override
-    public PdfResponse extractText(MultipartFile file)
-            throws IOException {
-
-        if (file == null || file.isEmpty()) {
-            throw new IOException("No PDF file was uploaded");
-        }
+    public PdfResponse extractText(MultipartFile file) {
+        byte[] bytes = validateAndReadPdfBytes(file);
 
         List<PageText> pages = new ArrayList<>();
         StringBuilder fullText = new StringBuilder();
 
-        // Load PDF
-        try (PDDocument document =
-                     Loader.loadPDF(file.getBytes())) {
+        try (PDDocument document = Loader.loadPDF(bytes)) {
+
+            int totalPages = document.getNumberOfPages();
+            if (totalPages == 0) {
+                throw new InvalidPdfException("The uploaded PDF contains no pages.");
+            }
 
             PDFTextStripper stripper = new PDFTextStripper();
 
-            int totalPages = document.getNumberOfPages();
-
-            // Extract text page by page
             for (int i = 1; i <= totalPages; i++) {
-
                 stripper.setStartPage(i);
                 stripper.setEndPage(i);
 
-                String pageText = stripper.getText(document);
-
-                // Clean individual page
-                pageText = cleaningService.cleanText(pageText);
-
-                // Store page content with page number
+                String pageText = cleaningService.cleanText(stripper.getText(document));
                 pages.add(new PageText(i, pageText));
-
                 fullText.append(pageText).append("\n");
             }
 
-            // Identify document sections
-            List<DocumentSection> sections =
-                    structureService.identifySections(pages);
+            List<DocumentSection> sections = structureService.identifySections(pages);
+            List<TextChunk> chunks = chunkingService.createChunks(sections);
 
-            // Generate text chunks
-            List<TextChunk> chunks =
-                    chunkingService.createChunks(sections);
-
-            // Return complete response
             return new PdfResponse(
                     file.getOriginalFilename(),
                     totalPages,
                     fullText.toString().trim(),
                     chunks
             );
+        } catch (InvalidPdfException ex) {
+            throw ex;
+        } catch (IOException ex) {
+            throw new InvalidPdfException(
+                    "Unable to read PDF file. It may be corrupted or password-protected.",
+                    ex
+            );
         }
+    }
+
+    private byte[] validateAndReadPdfBytes(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new InvalidPdfException("No PDF file was uploaded.");
+        }
+
+        String originalFilename = file.getOriginalFilename();
+        if (originalFilename != null && !originalFilename.isBlank()
+                && !originalFilename.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            throw new InvalidPdfException("Only PDF files (.pdf) are supported.");
+        }
+
+        String contentType = file.getContentType();
+        if (contentType != null && !contentType.isBlank()
+                && !contentType.equalsIgnoreCase("application/pdf")
+                && !contentType.equalsIgnoreCase("application/x-pdf")
+                && !contentType.equalsIgnoreCase("application/octet-stream")) {
+            throw new InvalidPdfException("Invalid content type '" + contentType + "'. Only PDF files are supported.");
+        }
+
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new InvalidPdfException("Failed to read uploaded file.", ex);
+        }
+
+        if (!hasPdfHeader(bytes)) {
+            throw new InvalidPdfException("Uploaded file is not a valid PDF document.");
+        }
+
+        return bytes;
+    }
+
+    private boolean hasPdfHeader(byte[] bytes) {
+        if (bytes == null || bytes.length < PDF_MAGIC_HEADER.length()) {
+            return false;
+        }
+        int limit = Math.min(bytes.length, HEADER_INSPECTION_BYTES);
+        String header = new String(bytes, 0, limit, StandardCharsets.US_ASCII);
+        return header.contains(PDF_MAGIC_HEADER);
     }
 }
